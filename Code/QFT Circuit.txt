@@ -1,0 +1,22 @@
+from qiskit.circuit.library import QFT
+from qiskit.quantum_info import Statevector
+from qiskit import QuantumCircuit
+from qiskit.visualization import plot_bloch_multivector
+import warnings
+warnings.filterwarnings('ignore')
+
+import numpy as np
+pi = np.pi
+
+def myQFT(nqubits):
+    myQFT_circuit = QuantumCircuit(nqubits)
+
+    for qubit in range(nqubits):
+        myQFT_circuit.h(qubit)
+        for otherqubit in range(qubit+1, nqubits):
+            myQFT_circuit.cp(pi / (2**(otherqubit-qubit)), otherqubit, qubit)
+
+    return myQFT_circuit
+
+myQFT_circuit = myQFT(6)
+myQFT_circuit.draw(output='mpl')

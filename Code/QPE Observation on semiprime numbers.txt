@@ -1,0 +1,74 @@
+import numpy as np
+import pandas as pd
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+
+# Load the Excel file to get the values of "Ns" from the "Product" column
+file_path = 'prime_products.xlsx'  # Replace with your actual file path
+prime_products_df = pd.read_excel(file_path)
+
+# Extract the "Product" column values as the new "Ns" values
+Ns = prime_products_df['Product'].tolist()
+
+# Define the QFT function
+def myQFT(nqubits):
+    myQFT_circuit = QuantumCircuit(nqubits)
+    for qubit in range(nqubits):
+        myQFT_circuit.h(qubit)
+        for otherqubit in range(qubit + 1, nqubits):
+            myQFT_circuit.cp(np.pi / (2**(otherqubit - qubit)), otherqubit, qubit)
+    return myQFT_circuit
+
+# Define the inverse QFT function
+def inverse_myQFT(nqubits):
+    inv_qft_circuit = QuantumCircuit(nqubits)
+    for qubit in range(nqubits - 1, -1, -1):
+        for otherqubit in range(nqubits - 1, qubit, -1):
+            inv_qft_circuit.cp(-np.pi / (2**(otherqubit - qubit)), otherqubit, qubit)
+        inv_qft_circuit.h(qubit)
+    return inv_qft_circuit
+
+# Function to create Quantum Phase Estimation circuit
+def QPE(target_unitary, num_qubits):
+    qpe_circuit = QuantumCircuit(num_qubits + 1, num_qubits)
+    for qubit in range(num_qubits):
+        qpe_circuit.h(qubit)
+    for qubit in range(num_qubits):
+        qpe_circuit.append(target_unitary.control(), [qubit, num_qubits])
+    inv_qft_circuit = inverse_myQFT(num_qubits)
+    qpe_circuit.compose(inv_qft_circuit, qubits=range(num_qubits), inplace=True)
+    qpe_circuit.measure(range(num_qubits), range(num_qubits))
+    return qpe_circuit
+
+# Define the target unitary (controlled-U gate with some rotation)
+def get_target_unitary(theta):
+    target_unitary = QuantumCircuit(1)
+    target_unitary.rz(2 * np.pi * theta, 0)
+    return target_unitary.to_gate()
+
+# Values for qubits
+num_qubits_list = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+
+# Collect observations
+observations = []
+for N in Ns:
+    theta = 1 / N  # Assuming theta is proportional to 1/N for simplicity
+    target_unitary = get_target_unitary(theta)
+    for num_qubits in num_qubits_list:
+        qpe_circuit = QPE(target_unitary, num_qubits)
+        backend = AerSimulator()
+        compiled_circuit = transpile(qpe_circuit, backend)
+        job = backend.run(compiled_circuit, shots=1024)
+        result = job.result()
+        counts = result.get_counts()
+        observations.append({
+            'N': N,
+            'Qubits': num_qubits,
+            'Counts': counts
+        })
+
+# Display results in tabular format
+observations_df = pd.DataFrame(observations)
+observations_df.to_excel('qpe_results_prime.xlsx', index=False)
+
+print(observations_df.head())

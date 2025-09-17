@@ -1,0 +1,98 @@
+import os
+API_KEY = '93d27fbd0a11e8cd9a8ebc10b5ef2bf637dc4ddc9e506252b0b1d4ad4cc8e657ac4ba3d4bbf90b0211b77ff3f2420c6b109f52a333ad97d84097fc81d1e9447f'
+
+from qiskit import *
+from qiskit_ibm_runtime import QiskitRuntimeService
+
+try:
+    QiskitRuntimeService.save_account(channel="ibm_quantum", token=API_KEY, overwrite=True)
+    print("Account saved successfully.")
+except Exception as e:
+    print("An error occurred while saving the account:", e)
+
+try:
+    # Load the account
+    service = QiskitRuntimeService()
+    print("Account loaded successfully.")
+
+    # List available backends
+    available_backends = service.backends()
+    print("Available backends:", available_backends)
+
+    # Specify the backend
+    backend_name = 'ibm_kyoto'  # Change to the desired backend from the available list
+    backend = service.backend(backend_name)
+    print("Backend:", backend)
+except Exception as e:
+    print("An error occurred:", e)
+
+
+def QFT(n):
+    qft_circ = QuantumCircuit(n) # Colección de n qubits
+    for i in range(n-1, -1, -1): # from n-1 to 0
+        qft_circ.h(i) # Qubit en estado de superposición
+        for j in range(i - 1, -1, -1): 
+            # Hacemos el CU1 con todos los qubits que quedan por encima
+            theta = (3.14)/(2 ** (i - j)) # Angulo de rotación
+            qft_circ.cu(theta, 0, 0, 0, j, i)
+    for i in range(n // 2): # Damos la vuelta a los valores
+        qft_circ.swap(i, n - i - 1)
+    # Convertimos el circuito en una puerta para poder integrarlo en nuestro circuito de Shor
+    gate = qft_circ.to_gate(label="QFT† ")
+    return gate
+
+def _7mod15():
+    circ = QuantumCircuit(8) # Colección de 8 qubits
+    circ.x(4) # Flipeamos el qubit 4
+    # CNOTs -> Flipeamos si el qubit de control (1º) es |1>
+    circ.cx(0,5)
+    circ.cx(0,6)
+    circ.cx(1,4)
+    circ.cx(1,6)
+    for i in range(4,8):
+        # CCNOTs -> Flipeamos si los dos qubits de control son |1>
+        circ.ccx(0,1,i)
+    gate = circ.to_gate(label="QFT")
+    return gate
+
+circ = QuantumCircuit(8,4)
+circ.h(range(4)) # Ponemos los 4 primeros qubits en estado de superposición
+circ.append(_7mod15(), range(8)) # Añadimos el circuito de 7mod15
+circ.measure(range(4,8),range(4)) # Medimos los 4 últimos qubits sin que nos importe el resultado
+circ.barrier(range(8)) # Añadimos una barrera para separar los dos circuitos
+circ.append(QFT(4), range(4)) # Añadimos el circuito de QFT
+circ.measure(range(4), range(4)) # Medimos los 4 primeros qubits
+circ.draw(output = 'mpl')
+
+from qiskit import transpile
+from qiskit_ibm_runtime import QiskitRuntimeService, Sampler
+
+# Initialize the runtime service
+service = QiskitRuntimeService()
+
+# Specify the backend
+backend = service.backend('ibm_kyoto')
+
+# Transpile the circuit for the specified backend
+circ = transpile(circ, backend=backend)
+
+# Prepare the sampler with the specified mode
+sampler = Sampler(session=backend)
+
+# Execute the circuit
+job = sampler.run([circ], shots=500)
+result = job.result()
+
+# Extract the counts from the result
+counts = result.quasi_distr[0]  # Updated attribute for results
+
+import matplotlib.pyplot as plt
+sorted_counts = {k: counts[k] for k in sorted(counts.keys())}  # Sort the keys
+plt.bar(sorted_counts.keys(), sorted_counts.values(), color='b')
+plt.plot(sorted_counts.keys(), sorted_counts.values(), 'r-')
+
+# Increase the space between bar key labels
+plt.xticks(rotation=90)
+
+plt.xlabel('Measured values')
+plt.show()

@@ -1,0 +1,37 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# Load the provided CSV file
+file_path = 'qpe_shot_1024.csv'  # Replace with your actual file path
+results_df = pd.read_csv(file_path)
+
+# Filter the results to include up to 5 qubits only
+filtered_df = results_df[results_df['Qubits'] <= 5]
+
+# Function to plot the bar chart for a specific row, excluding specific states
+def plot_bar_chart(row):
+    n_value = row['N']
+    qubits = row['Qubits']
+    counts = eval(row['Counts'])  # Convert the string representation of the dictionary to an actual dictionary
+    
+    # Generate the all zeros and binary representation of 1 states
+    all_zeros = '0' * qubits
+    binary_one = format(1, f'0{qubits}b')
+    
+    # Exclude the specific states
+    filtered_counts = {k: v for k, v in counts.items() if k != all_zeros and k != binary_one}
+    
+    plt.figure(figsize=(10, 6))
+    plt.bar(filtered_counts.keys(), filtered_counts.values())
+    plt.title(f'Frequency Counts for N={n_value} with {qubits} Qubits')
+    plt.xlabel('States')
+    plt.ylabel('Frequency')
+    plt.show()
+
+# Remove N=10 on 3 bits
+filtered_df = filtered_df[~((filtered_df['N'] == 10) & (filtered_df['Qubits'] == 3))]
+
+
+# Plotting bar charts for the filtered rows
+for index, row in filtered_df.iterrows():
+    plot_bar_chart(row)

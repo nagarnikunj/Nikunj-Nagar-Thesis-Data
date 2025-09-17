@@ -1,0 +1,71 @@
+import numpy as np
+from qiskit import QuantumCircuit, transpile
+from qiskit_aer import AerSimulator
+from qiskit.visualization import plot_histogram
+from qiskit.providers.basic_provider import BasicProvider
+
+pi = np.pi
+
+# Define the QFT function
+def myQFT(nqubits):
+    myQFT_circuit = QuantumCircuit(nqubits)
+    for qubit in range(nqubits):
+        myQFT_circuit.h(qubit)
+        for otherqubit in range(qubit+1, nqubits):
+            myQFT_circuit.cp(pi / (2**(otherqubit-qubit)), otherqubit, qubit)
+    return myQFT_circuit
+
+# Define the inverse QFT function
+def inverse_myQFT(nqubits):
+    inv_qft_circuit = QuantumCircuit(nqubits)
+    for qubit in range(nqubits-1, -1, -1):
+        for otherqubit in range(nqubits-1, qubit, -1):
+            inv_qft_circuit.cp(-pi / (2**(otherqubit-qubit)), otherqubit, qubit)
+        inv_qft_circuit.h(qubit)
+    return inv_qft_circuit
+
+# Function to create Quantum Phase Estimation circuit
+def QPE(target_unitary, num_qubits):
+    # Create a quantum circuit with num_qubits+1 (1 extra qubit for the eigenstate)
+    qpe_circuit = QuantumCircuit(num_qubits+1, num_qubits)
+
+    # Apply Hadamard gates to the counting qubits
+    for qubit in range(num_qubits):
+        qpe_circuit.h(qubit)
+
+    # Apply the controlled-U operations
+    for qubit in range(num_qubits):
+        qpe_circuit.append(target_unitary.control(), [qubit, num_qubits])
+
+    # Apply the inverse QFT
+    inv_qft_circuit = inverse_myQFT(num_qubits)
+    qpe_circuit.compose(inv_qft_circuit, qubits=range(num_qubits), inplace=True)
+
+    # Measure the counting qubits
+    qpe_circuit.measure(range(num_qubits), range(num_qubits))
+
+    return qpe_circuit
+
+# Define the target unitary (for example, controlled-U gate with some rotation)
+theta = 0.5
+target_unitary = QuantumCircuit(1)
+target_unitary.rz(2 * pi * theta, 0)
+target_unitary = target_unitary.to_gate()
+target_unitary.name = "U"
+
+# Number of qubits for the QPE
+num_qubits = 6
+
+# Create and draw the QPE circuit
+qpe_circuit = QPE(target_unitary, num_qubits)
+qpe_circuit.draw(output='mpl')
+
+# Transpile and execute the circuit
+backend = AerSimulator()
+compiled_circuit = transpile(qpe_circuit, backend)
+job = backend.run(compiled_circuit)
+result = job.result()
+
+# Get and plot the results
+counts = result.get_counts()
+plot_histogram(counts)
